@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LifeOS Ultra | All-in-One Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link rel="manifest" href="./manifest.json">
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Hind Siliguri', sans-serif; transition: all 0.3s ease; overflow-x: hidden; }
+        .dark-mode { background-color: #020617; color: #f8fafc; }
+        .light-mode { background-color: #f1f5f9; color: #1e293b; }
+        .glass { backdrop-filter: blur(20px); border: 1px solid rgba(255,255,255,0.08); }
+        .dark-mode .glass { background: rgba(15, 23, 42, 0.75); }
+        .light-mode .glass { background: rgba(255, 255, 255, 0.8); border: 1px solid rgba(0,0,0,0.1); }
+        .score-gradient { background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%); border: 1px solid rgba(59, 130, 246, 0.2); }
+        .light-mode .score-gradient { background: linear-gradient(135deg, #ffffff 0%, #f1f5f9 100%); border: 1px solid rgba(59, 130, 246, 0.1); color: #1e293b; }
+        @keyframes bounce-in { 0% { transform: scale(0.9); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+        .animate-bounce-in { animation: bounce-in 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
+        .active-task-card { position: relative; background: rgba(59, 130, 246, 0.08) !important; border: 1px solid rgba(59, 130, 246, 0.3) !important; box-shadow: 0 0 20px rgba(59, 130, 246, 0.15); }
+        .active-task-card::after { content: ""; position: absolute; top: 0; left: 0; right: 0; bottom: 0; border-radius: 1rem; padding: 1.5px; background: linear-gradient(90deg, transparent, #3b82f6, transparent); background-size: 200% 100%; animation: move-gradient 2s linear infinite; -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0); mask-composite: exclude; pointer-events: none; }
+        @keyframes move-gradient { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+        .wish-btn-container { position: fixed; bottom: 40px; left: 50%; transform: translateX(-50%); z-index: 100; }
+        .wish-btn { width: 65px; height: 65px; background: #ea580c; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-size: 24px; box-shadow: 0 10px 25px rgba(234, 88, 12, 0.4); border: 4px solid #020617; transition: all 0.2s; }
+        .wish-btn:active { transform: scale(0.9); }
+        .light-mode .wish-btn { border-color: #f1f5f9; }
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-thumb { background: rgba(59, 130, 246, 0.3); border-radius: 10px; }
+    </style>
+</head>
+<body class="dark-mode">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo } = React;
+
+        const App = () => {
+            const [note, setNote] = useState(() => localStorage.getItem('os_note') || "");
+            const days = ['রবিবার', 'সোমবার', 'মঙ্গলবার', 'বুধবার', 'বৃহস্পতিবার', 'শুক্রবার', 'শনিবার'];
+            const [view, setView] = useState('home'); 
+            const [isAdmin, setIsAdmin] = useState(false);
+            const [isDarkMode, setIsDarkMode] = useState(true);
+            const [activeDay] = useState(new Date().getDay());
+            const [viewDay, setViewDay] = useState(""); 
+            const [isListVisible, setIsListVisible] = useState(false);
+            const [otherCat, setOtherCat] = useState('');
+
+            const [historyDay, setHistoryDay] = useState(new Date().getDay());
+            
+
+const [isAddMenuOpen, setIsAddMenuOpen] = useState(false);
+const [activeForm, setActiveForm] = useState(null); // এই লাইনটি অবশ্যই যোগ করবেন
+// 
+
+const [isPassModalOpen, setIsPassModalOpen] = useState(false);
+const [passInput, setPassInput] = useState("");
+
+            // Data States
+            const [tasks, setTasks] = useState(() => JSON.parse(localStorage.getItem('os_tasks')) || {0:[], 1:[], 2:[], 3:[], 4:[], 5:[], 6:[]});
+            const [finance, setFinance] = useState(() => JSON.parse(localStorage.getItem('os_finance')) || {budget: 5000, history: []});
+            const [evals, setEvals] = useState(() => JSON.parse(localStorage.getItem('os_evals')) || { 
+                namaz: 0, sadkah: false, badDeed: false, quran: false, exercise: false, 
+                date: new Date().toLocaleDateString() 
+            });
+            const [historyScores, setHistoryScores] = useState(() => JSON.parse(localStorage.getItem('os_scores')) || {});
+            const [occasions, setOccasions] = useState(() => JSON.parse(localStorage.getItem('os_occasions')) || []);
+            const [plans, setPlans] = useState(() => JSON.parse(localStorage.getItem('os_plans')) || []);
+
+// Calculation Logic (বাজেট এলার্ট এবং স্কোর হিসাব)
+            const todayUsage = useMemo(() => {
+                const today = new Date().toLocaleDateString();
+                return finance.history
+                    .filter(h => h.date === today)
+                    .reduce((acc, curr) => acc + curr.amount, 0);
+            }, [finance.history]);
+
+            const totalSpent = useMemo(() => {
+                return finance.history.reduce((acc, curr) => acc + curr.amount, 0);
+            }, [finance.history]);
+
+            const getLiveScore = () => {
+                let score = 0;
+                // সালাত স্কোর (প্রতি ওয়াক্তে ১০)
+                score += (evals.namaz * 10); 
+                
+                // অন্যান্য ইভালুয়েশন (প্রতিটিতে ৫)
+                if(evals.quran) score += 5;
+                if(evals.exercise) score += 5;
+                if(evals.sadkah) score += 5;
+                
+                // ব্যাড ডিড হলে ২৫ মাইনাস
+                if(evals.badDeed) score -= 25; 
+
+                // বাজেট বোনাস: খরচ ২০০৳ এর নিচে হলে ১০ মার্কস বোনাস
+                if(todayUsage > 0 && todayUsage <= 200) score += 10; 
+
+                // রুটিন টাস্ক স্কোর (২০ মার্কস)
+                const todayTasks = tasks[activeDay] || [];
+                if(todayTasks.length > 0) {
+                    const done = todayTasks.filter(t => t.done).length;
+                    score += Math.round((done / todayTasks.length) * 20);
+                }
+                
+                // স্কোর ০ থেকে ১০০ এর মধ্যে রাখা
+                return Math.max(0, Math.min(100, score));
+            };
+
+            const todayScore = useMemo(() => getLiveScore(), [evals, tasks, activeDay, todayUsage]);
+            
+            const yesterdayScore = useMemo(() => {
+                const yesterday = new Date();
+                yesterday.setDate(yesterday.getDate() - 1);
+                return historyScores[yesterday.toLocaleDateString()] || 0;
+            }, [historyScores]);
+
+
+            // Effects
+            useEffect(() => {
+                const todayStr = new Date().toLocaleDateString();
+                document.body.className = isDarkMode ? 'dark-mode' : 'light-mode';
+
+                if (evals.date !== todayStr) {
+                    setHistoryScores(prev => ({...prev, [evals.date]: getLiveScore()}));
+                    setEvals({ 
+                        namaz: 0, sadkah: false, badDeed: false, quran: false, exercise: false, 
+                        date: todayStr 
+                    });
+                }
+                
+                localStorage.setItem('os_tasks', JSON.stringify(tasks));
+                localStorage.setItem('os_finance', JSON.stringify(finance));
+                localStorage.setItem('os_evals', JSON.stringify(evals));
+                localStorage.setItem('os_scores', JSON.stringify(historyScores));
+                localStorage.setItem('os_occasions', JSON.stringify(occasions));
+                localStorage.setItem('os_plans', JSON.stringify(plans));
+                localStorage.setItem('os_note', note);
+            }, [tasks, finance, evals, historyScores, occasions, plans, isDarkMode]);
+
+            const toggleTask = (dayIdx, taskId) => {
+                const updatedTasks = {...tasks};
+                updatedTasks[dayIdx] = updatedTasks[dayIdx].map(t => 
+                    t.id === taskId ? {...t, done: !t.done} : t
+                );
+                setTasks(updatedTasks);
+            };
+
+            const handleReset = () => {
+                if(confirm("সব ডাটা মুছে যাবে! আপনি কি নিশ্চিত?")) {
+                    localStorage.clear();
+                    window.location.reload();
+                }
+            };
+
+            return (
+                <div className="max-w-md mx-auto min-h-screen px-4 pt-6 pb-40">
+                    {/* Header */}
+                    <div className="flex justify-between items-center mb-6">
+                        <div>
+                            <p className="text-[10px] font-bold text-blue-500 uppercase tracking-widest leading-none">Smart Life Tracker</p>
+                            <h1 className="text-2xl font-black">{isAdmin ? 'Setup Mode' : days[activeDay]}</h1>
+                        </div>
+                        <div className="flex gap-2">
+                            <button onClick={() => setIsDarkMode(!isDarkMode)} className="w-10 h-10 rounded-xl glass flex items-center justify-center text-yellow-500">
+                                <i className={`fas ${isDarkMode ? 'fa-sun' : 'fa-moon'}`}></i>
+                            </button>
+                            <button onClick={() => {
+    if(isAdmin) {
+        setIsAdmin(false); // অ্যাডমিন মোড অফ করার জন্য
+    } else {
+        setIsPassModalOpen(true); // পাসওয়ার্ড বক্স খোলার জন্য
+    }
+}} className="w-10 h-10 rounded-xl glass flex items-center justify-center text-blue-500 active:scale-90 transition-all border border-white/5 shadow-inner">
+    <i className={`fas ${isAdmin ? 'fa-times' : 'fa-fingerprint'}`}></i>
+</button>
+                        </div>
+                    </div>
+
+                    {!isAdmin ? (
+                        <div className="space-y-6">
+                            {/* Wallet Card */}
+                            {/* Wallet Card */}
+<div className="glass p-6 rounded-[2.5rem] bg-gradient-to-br from-orange-500/10 to-transparent border-orange-500/10">
+    <div className="flex justify-between items-start">
+        <div>
+            <div className="flex items-center gap-2 mb-1">
+                <i className="fas fa-wallet text-orange-500 text-xs"></i>
+                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Total Balance</p>
+            </div>
+            <h2 className="text-2xl font-black text-white">{(finance.budget - totalSpent).toLocaleString()}৳</h2>
+        </div>
+        <div className="text-right">
+            <div className="flex items-center justify-end gap-2 mb-1">
+                <i className={`fas fa-coins text-xs ${todayUsage > 200 ? 'text-red-500' : 'text-emerald-500'}`}></i>
+                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Today Use</p>
+            </div>
+            <h2 className={`text-xl font-black ${todayUsage > 200 ? 'text-red-500 animate-pulse' : 'text-emerald-500'}`}>
+                {todayUsage}৳
+            </h2>
+        </div>
+    </div>
+</div>
+
+                           
+                            {/* Score Card */}
+                            <div className="score-gradient p-6 rounded-[2.5rem] shadow-xl relative overflow-hidden">
+                                <div className="flex justify-between items-center mb-2">
+                                    <span className="text-[10px] font-bold text-blue-500 uppercase">Performance</span>
+                                    <span className="text-2xl font-black">{todayScore}/100</span>
+                                </div>
+                                <div className="h-2 w-full bg-slate-500/10 rounded-full overflow-hidden">
+                                    <div className="h-full bg-blue-500 transition-all duration-1000" style={{width: `${todayScore}%`}}></div>
+                                </div>
+                                <p className="text-[11px] opacity-60 mt-3 font-bold">গতকালের স্কোর: {yesterdayScore}</p>
+                            </div>
+
+                            {/* Routine */}
+                            <div className="glass p-5 rounded-[2.5rem]">
+                                <div className="flex justify-between items-center mb-4">
+                                    <h3 className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">আজকের রুটিন</h3>
+                                    <span className="text-[10px] bg-blue-500/20 text-blue-500 px-2 py-1 rounded-lg font-bold">LIVE</span>
+                                </div>
+                                <div className="space-y-3">
+                                    {tasks[activeDay]?.map(t => {
+                                        const now = new Date();
+                                        const currentTime = now.getHours() * 60 + now.getMinutes();
+                                        const [startH, startM] = t.start.split(':').map(Number);
+                                        const [endH, endM] = t.end.split(':').map(Number);
+                                        const startTime = startH * 60 + startM;
+                                        const endTime = endH * 60 + endM;
+                                        const isActive = currentTime >= startTime && currentTime < endTime && !t.done;
+
+                                        return (
+                                            <div key={t.id} onClick={() => toggleTask(activeDay, t.id)} 
+                                                className={`flex justify-between items-center p-4 rounded-2xl border transition-all cursor-pointer relative overflow-hidden
+                                                    ${isActive ? 'active-task-card' : (t.done ? 'bg-green-500/5 border-green-500/20' : 'bg-white/5 border-white/5')}`}>
+                                                <div className="flex items-center gap-3 relative z-10">
+                                                    <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center 
+                                                        ${t.done ? 'bg-green-500 border-green-500' : (isActive ? 'border-blue-500' : 'border-slate-500')}`}>
+                                                        {t.done ? <i className="fas fa-check text-[10px] text-white"></i> : (isActive && <div className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-pulse"></div>)}
+                                                    </div>
+                                                    <div>
+                                                        <p className={`text-sm ${t.done ? 'line-through opacity-40 text-slate-400' : 'font-bold'}`}>{t.title}</p>
+                                                        {isActive && <span className="text-[9px] text-blue-500 font-black uppercase tracking-widest animate-pulse">এখন চলছে...</span>}
+                                                    </div>
+                                                </div>
+                                                <div className="text-right relative z-10">
+                                                    <span className="text-[10px] opacity-40 font-mono block leading-none">{t.start}</span>
+                                                    <span className="text-[8px] opacity-20 font-mono italic">{t.end}</span>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                    {tasks[activeDay]?.length === 0 && <p className="text-xs text-center text-slate-500 py-4 italic">কোনো কাজ নেই</p>}
+                                </div>
+                            </div>
+
+                            {/* Evaluation Grid */}
+                            <div className="grid grid-cols-2 gap-3 mb-6">
+                                <div className="col-span-2 glass p-4 rounded-[2rem] flex justify-between items-center border border-blue-500/10">
+                                    <span className="text-[10px] font-bold uppercase opacity-60 ml-2">সালাত</span>
+                                    <div className="flex gap-1.5">
+                                        {[1, 2, 3, 4, 5].map(n => (
+                                            <button key={n} onClick={() => setEvals({...evals, namaz: n})}
+                                                className={`w-8 h-8 rounded-full text-[10px] font-bold transition-all ${evals.namaz >= n ? 'bg-blue-600 text-white shadow-lg' : 'bg-white/5 opacity-30'}`}>
+                                                {n}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                                <button onClick={() => setEvals({...evals, quran: !evals.quran})} 
+                                    className={`glass p-4 rounded-[2rem] flex flex-col items-center transition-all ${evals.quran ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-transparent opacity-40'}`}>
+                                    <i className={`fas fa-book-open text-lg mb-1 ${evals.quran ? 'text-emerald-500' : ''}`}></i>
+                                    <span className="text-[9px] font-bold uppercase">কুরআন</span>
+                                </button>
+                                <button onClick={() => setEvals({...evals, exercise: !evals.exercise})} 
+                                    className={`glass p-4 rounded-[2rem] flex flex-col items-center transition-all ${evals.exercise ? 'border-orange-500/40 bg-orange-500/10' : 'border-transparent opacity-40'}`}>
+                                    <i className={`fas fa-dumbbell text-lg mb-1 ${evals.exercise ? 'text-orange-500' : ''}`}></i>
+                                    <span className="text-[9px] font-bold uppercase">ব্যায়াম</span>
+                                </button>
+                                <button onClick={() => setEvals({...evals, sadkah: !evals.sadkah})} 
+                                    className={`glass p-4 rounded-[2rem] flex flex-col items-center transition-all ${evals.sadkah ? 'border-pink-500/40 bg-pink-500/10' : 'border-transparent opacity-40'}`}>
+                                    <i className={`fas fa-heart text-lg mb-1 ${evals.sadkah ? 'text-pink-500' : ''}`}></i>
+                                    <span className="text-[9px] font-bold uppercase">সদকা</span>
+                                </button>
+                                <button onClick={() => setEvals({...evals, badDeed: !evals.badDeed})} 
+                                    className={`glass p-4 rounded-[2rem] flex flex-col items-center transition-all ${evals.badDeed ? 'border-red-600 bg-red-600/20 shadow-[0_0_15px_rgba(220,38,38,0.3)]' : 'border-transparent opacity-40'}`}>
+                                    <i className={`fas fa-skull-crossbones text-lg mb-1 ${evals.badDeed ? 'text-red-500' : ''}`}></i>
+                                    <span className={`text-[9px] font-bold uppercase ${evals.badDeed ? 'text-red-500' : ''}`}>Bad Deed</span>
+                                </button>
+                            </div>
+
+                             {/* Wishlist & Events */}
+                            <div className="grid grid-cols-2 gap-3">
+                                <div className="glass p-4 rounded-[2rem]">
+                                    <h3 className="text-[9px] font-bold text-slate-500 uppercase mb-2">উইশলিস্ট</h3>
+                                    <div className="space-y-1 max-h-24 overflow-y-auto">
+                                        {plans.map((p, i) => (
+                                            <div key={i} className="text-[11px] font-medium border-b border-white/5 pb-1 flex justify-between items-center">
+                                                <span className="truncate mr-1">• {p}</span>
+                                                <button onClick={() => setPlans(plans.filter((_, idx) => idx !== i))} className="text-red-400 opacity-50"><i className="fas fa-times"></i></button>
+                                            </div>
+                                        ))}
+                                        {plans.length === 0 && <p className="text-[10px] opacity-40 italic">কোনো উইশলিস্ট আ্যড নেই...</p>}
+                                    </div>
+                                </div>
+<div className="glass p-4 rounded-[2rem]">
+    <h3 className="text-[9px] font-bold text-slate-500 uppercase mb-2">ইভেন্ট</h3>
+    <div className="space-y-1 max-h-24 overflow-y-auto">
+        {occasions.map((o, i) => (
+            <div key={i} className="text-[10px] border-b border-white/5 pb-1">
+                <p className="font-bold text-blue-400 truncate">{o.title}</p>
+                <p className="opacity-50 text-[8px]">{o.date}</p>
+            </div>
+        ))}
+        {occasions.length === 0 && <p className="text-[10px] opacity-40 italic">খালি...</p>}
+    </div>
+</div>                            </div>
+
+
+                            
+
+                           </div>
+                    ) : (
+                        /* Admin Mode Layout */
+                        <div className="space-y-6 animate-bounce-in">
+                            <div className="glass p-6 rounded-[2.5rem] border-orange-500/20">
+                                <h3 className="text-sm font-bold text-orange-500 mb-4 uppercase">Wallet Setup</h3>
+                                <div className="flex gap-2">
+                                    <input id="newBudget" type="number" placeholder="মাসিক বাজেট (৳)" className="flex-1 bg-white/5 rounded-xl p-3 text-sm border border-white/10" defaultValue={finance.budget} />
+                                    <button onClick={() => {
+                                        const b = document.getElementById('newBudget').value;
+                                        setFinance({...finance, budget: Number(b)});
+                                        alert("বাজেট আপডেট হয়েছে!");
+                                    }} className="bg-orange-600 px-4 rounded-xl text-white font-bold text-xs uppercase">Set</button>
+                                </div>
+                            </div>
+
+                            <div className="glass p-6 rounded-[2.5rem]">
+                                <h3 className="text-sm font-bold text-blue-500 mb-4 uppercase">রুটিন সেটআপ</h3>
+                                <form onSubmit={(e) => {
+                                    e.preventDefault();
+                                    const fd = new FormData(e.target);
+                                    const dIdx = fd.get('day');
+                                    const newTask = { id: Date.now(), title: fd.get('title'), start: fd.get('start'), end: fd.get('end'), done: false };
+                                    setTasks({...tasks, [dIdx]: [...tasks[dIdx], newTask]});
+                                    e.target.reset();
+                                }} className="space-y-3">
+                                    <select name="day" className="w-full bg-white/5 rounded-xl p-3 text-sm border border-white/10">{days.map((d, i) => <option key={i} value={i} className="bg-slate-900">{d}</option>)}</select>
+                                    <input name="title" placeholder="কাজের নাম" className="w-full bg-white/5 rounded-xl p-3 text-sm border border-white/10" required />
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <input name="start" type="time" className="bg-white/5 rounded-xl p-3 text-sm border border-white/10" required />
+                                        <input name="end" type="time" className="bg-white/5 rounded-xl p-3 text-sm border border-white/10" required />
+                                    </div>
+                                    <button className="w-full bg-blue-600 py-3 rounded-xl font-bold text-white shadow-lg">রুটিনে সেভ করুন</button>
+                                </form>
+                            </div>
+
+                            <div className="glass p-6 rounded-[2.5rem]">
+                                <h3 className="text-sm font-bold text-purple-500 mb-4 uppercase">ইভেন্ট সেটআপ</h3>
+                                <form onSubmit={(e) => {
+                                    e.preventDefault();
+                                    const fd = new FormData(e.target);
+                                    setOccasions([...occasions, { title: fd.get('t'), date: fd.get('d') }]);
+                                    e.target.reset();
+                                }} className="space-y-3">
+                                    <input name="t" placeholder="ইভেন্টের নাম" className="w-full bg-white/5 rounded-xl p-3 text-sm border border-white/10" required />
+                                    <input name="d" type="date" className="w-full bg-white/5 rounded-xl p-3 text-sm border border-white/10" required />
+                                    <button className="w-full bg-purple-600 py-3 rounded-xl font-bold text-white">ইভেন্ট সেভ করুন</button>
+                                </form>
+                            </div>
+
+                            <div className="glass p-6 rounded-[2.5rem] border-red-500/20">
+                                <h3 className="text-xs font-bold text-red-500 mb-2 uppercase">Danger Zone</h3>
+                                <button onClick={handleReset} className="w-full bg-red-600/10 text-red-500 border border-red-500/20 py-3 rounded-xl font-bold text-xs uppercase">Reset All Data</button>
+                            </div>
+                        </div>
+                    )}
+
+                    
+{/* Navigation Bar - Home, Notepad, History */}
+<nav className="fixed bottom-6 left-6 right-6 h-20 glass rounded-[2.5rem] flex justify-around items-center px-1 border border-white/10 z-[90]">
+    {/* ১. হোম */}
+    <button onClick={() => setView('home')} className={`flex flex-col items-center flex-1 transition-all ${view === 'home' ? 'text-blue-500' : 'text-slate-500'}`}>
+        <i className="fas fa-house text-lg"></i>
+        <span className="text-[7px] font-bold mt-1 uppercase">Home</span>
+    </button>
+    
+    {/* ২. ওয়ালেট (খরচ যোগ) */}
+    <button onClick={() => setView('stats')} className={`flex flex-col items-center flex-1 transition-all ${view === 'stats' ? 'text-emerald-500' : 'text-slate-500'}`}>
+        <i className="fas fa-wallet text-lg"></i>
+        <span className="text-[7px] font-bold mt-1 uppercase">Wallet</span>
+    </button>
+
+    {/* ৩. নোটপ্যাড */}
+    <button onClick={() => setView('notepad')} className={`flex flex-col items-center flex-1 transition-all ${view === 'notepad' ? 'text-orange-500' : 'text-slate-500'}`}>
+        <i className="fas fa-pen-to-square text-lg"></i>
+        <span className="text-[7px] font-bold mt-1 uppercase">Notes</span>
+    </button>
+
+    {/* ৪. ইভেন্ট ও উইশ (নতুন বাটন) */}
+    <button onClick={() => { setIsAddMenuOpen(true); setActiveForm(null); }} className="flex flex-col items-center flex-1 text-pink-500 transition-all active:scale-90">
+        <i className="fas fa-plus-circle text-lg"></i>
+        <span className="text-[7px] font-bold mt-1 uppercase">Add More</span>
+    </button>
+
+  {/* ৫. ভিউ ও হিস্ট্রি বাটন */}
+<button onClick={() => setView('history')} className={`flex flex-col items-center flex-1 transition-all ${view === 'history' ? 'text-purple-500 scale-110' : 'text-slate-500'}`}>
+    <i className="fas fa-layer-group text-lg"></i>
+    <span className="text-[7px] font-bold mt-1 uppercase">View & History</span>
+</button>
+</nav>
+                    {/* Finance Modal */}
+                    {view === 'stats' && (
+                        <div className="fixed inset-0 bg-black/90 z-[100] flex items-center justify-center p-6 backdrop-blur-md">
+                            <div className="w-full glass p-8 rounded-[3rem] animate-bounce-in">
+                                <h3 className="text-xl font-bold text-orange-500 mb-6 text-center">নতুন খরচ</h3>
+                                <form onSubmit={(e) => {
+                                    e.preventDefault();
+                                    const fd = new FormData(e.target);
+                                    const cat = fd.get('cat');
+                                    const finalCat = cat === 'অন্যান্য' ? otherCat : cat;
+                                    const amount = Number(fd.get('amt'));
+                                    const exp = { id: Date.now(), category: finalCat, amount, time: new Date().toLocaleTimeString(), date: new Date().toLocaleDateString() };
+                                    setFinance({...finance, history: [exp, ...finance.history]});
+                                    setView('home'); setOtherCat('');
+                                }} className="space-y-4">
+                                    <select name="cat" onChange={(e) => setOtherCat(e.target.value === 'অন্যান্য' ? 'active' : '')} className="w-full bg-white/10 rounded-2xl p-4 outline-none text-white">
+                                        <option className="bg-slate-900">ফুড</option>
+                                        <option className="bg-slate-900">যাতায়াত</option>
+                                        <option className="bg-slate-900">রিচার্জ</option>
+                                        <option className="bg-slate-900">অন্যান্য</option>
+                                    </select>
+                                    {otherCat !== '' && <input onChange={(e) => setOtherCat(e.target.value)} placeholder="খাতের নাম" className="w-full bg-white/10 rounded-2xl p-4 border border-orange-500/50 outline-none text-white" required />}
+                                    <input name="amt" type="number" placeholder="টাকার পরিমাণ" className="w-full bg-white/10 rounded-2xl p-4 outline-none text-white" required />
+                                    <div className="flex gap-2 pt-2">
+                                        <button type="button" onClick={() => setView('home')} className="w-1/2 p-4 rounded-2xl bg-white/5 font-bold">বাতিল</button>
+                                        <button className="w-1/2 p-4 rounded-2xl bg-orange-600 text-white font-bold shadow-lg">সেভ করুন</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    )}
+
+                    
+
+                    {/* History View */}
+ {view === 'history' && (
+    <div className="fixed inset-0 bg-slate-950 z-[100] p-6 overflow-y-auto pb-32 animate-fade-in">
+        <div className="flex justify-between items-center mb-8 pt-4 border-b border-white/5 pb-4">
+            <h3 className="text-xl font-black text-white italic tracking-tighter uppercase underline underline-offset-8 decoration-purple-500">View & History</h3>
+            <button onClick={() => setView('home')} className="w-10 h-10 bg-white/10 rounded-full flex items-center justify-center text-white active:scale-90 transition-all shadow-lg shadow-black/50">
+                <i className="fas fa-times"></i>
+            </button>
+        </div>
+
+        {/* ১. রুটিন ভিউ - এখানে t.task এবং t.start/end ব্যবহার করা হয়েছে */}
+        <div className="mb-10">
+            <h4 className="text-purple-500 font-bold text-[10px] mb-4 uppercase tracking-[0.2em] flex items-center gap-2">
+                <i className="fas fa-calendar-check text-sm"></i> Weekly Worklist
+            </h4>
+            
+            <div className="flex gap-2 overflow-x-auto pb-4 no-scrollbar mb-2">
+                {days.map((day, idx) => (
+                    <button 
+                        key={idx}
+                        onClick={() => setHistoryDay(idx)}
+                        className={`px-4 py-2 rounded-xl text-[10px] font-bold whitespace-nowrap transition-all duration-300 ${historyDay === idx ? 'bg-purple-600 text-white shadow-lg shadow-purple-900/40 scale-105' : 'bg-white/5 text-slate-500 border border-white/5'}`}
+                    >
+                        {day}
+                    </button>
+                ))}
+            </div>
+
+            <div className="glass p-5 rounded-[2rem] border border-white/5 bg-gradient-to-br from-white/5 to-transparent shadow-xl">
+                <p className="text-[9px] font-black text-slate-500 mb-4 uppercase tracking-widest">{days[historyDay]} এর পূর্ণাঙ্গ রুটিন</p>
+                {tasks[historyDay] && tasks[historyDay].length > 0 ? (
+                    tasks[historyDay].map((t, i) => (
+                        <div key={i} className="flex justify-between items-center py-3 border-b border-white/5 last:border-0">
+                            <div className="flex items-center gap-3">
+                                <div className="w-1.5 h-1.5 rounded-full bg-purple-500 shadow-[0_0_10px_rgba(168,85,247,0.8)]"></div>
+                                {/* আপনার ফাইলে এটি 'task' নামে সেভ হচ্ছে */}
+                                <span className="text-xs text-slate-200 font-medium">{t.task || t.title || "কাজের নাম পাওয়া যায়নি"}</span>
+                            </div>
+                            <span className="text-[10px] font-mono text-slate-400 bg-white/5 px-3 py-1 rounded-lg border border-white/5">
+                                {t.start} - {t.end}
+                            </span>
+                        </div>
+                    ))
+                ) : (
+                    <div className="text-center py-8">
+                        <i className="fas fa-mug-hot text-slate-800 text-xl mb-2"></i>
+                        <p className="text-[10px] text-slate-600 italic uppercase">এই দিনে কোনো কাজ নেই</p>
+                    </div>
+                )}
+            </div>
+        </div>
+
+        {/* ২. ফিন্যান্স হিস্ট্রি - এখানে item.note এবং item.cat ব্যবহার করা হয়েছে */}
+        <div>
+            <h4 className="text-emerald-500 font-bold text-[10px] mb-4 uppercase tracking-[0.2em] flex items-center gap-2">
+                <i className="fas fa-receipt text-sm"></i> Finance History
+            </h4>
+            <div className="space-y-3">
+                {finance.history && finance.history.length > 0 ? (
+                    finance.history.slice().reverse().map((item, i) => (
+                        <div key={i} className="glass p-4 rounded-3xl border border-white/5 flex justify-between items-center bg-gradient-to-r from-white/[0.03] to-transparent shadow-lg">
+                            <div className="flex items-center gap-4">
+                                <div className="w-11 h-11 rounded-2xl bg-emerald-500/10 flex items-center justify-center text-emerald-500 text-sm border border-emerald-500/10">
+                                    <i className="fas fa-wallet"></i>
+                                </div>
+                                <div>
+                                    {/* আপনার ফাইলে এটি 'note' এবং 'cat' নামে আছে */}
+                                    <p className="text-[13px] font-bold text-white leading-tight">{item.note || item.reason || "ব্যায়"}</p>
+                                    <div className="flex items-center gap-2 mt-1.5">
+                                        <span className="text-[8px] bg-emerald-500/10 text-emerald-400 px-2 py-0.5 rounded-md font-black uppercase tracking-tighter border border-emerald-500/10">
+                                            {item.cat || item.category || "সাধারণ"}
+                                        </span>
+                                        <span className="text-[8px] text-slate-600 font-bold tracking-tighter">{item.date}</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div className="text-right">
+                                <p className="text-red-400 font-black text-[14px]">-{item.amount}৳</p>
+                                <p className="text-[7px] text-slate-600 uppercase font-bold tracking-tighter mt-1">Debit</p>
+                            </div>
+                        </div>
+                    ))
+                ) : (
+                    <p className="text-center py-12 text-[10px] text-slate-600 font-bold uppercase tracking-widest italic glass rounded-[2.5rem] border border-white/5">No records found</p>
+                )}
+            </div>
+        </div>
+    </div>
+)}
+
+  {/* নোটপ্যাড পেজ */}
+{view === 'notepad' && (
+    <div className="fixed inset-0 bg-slate-950 z-[100] p-6 overflow-y-auto pb-32">
+        <div className="flex justify-between items-center mb-6">
+            <h3 className="text-2xl font-black text-white italic">MY NOTES</h3>
+            <button onClick={() => setView('home')} className="w-10 h-10 bg-white/10 rounded-full flex items-center justify-center text-white">
+                <i className="fas fa-times"></i>
+            </button>
+        </div>
+        
+        <div className="glass p-5 rounded-[2.5rem] border border-orange-500/20 bg-gradient-to-b from-orange-500/5 to-transparent">
+            <textarea 
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="এখানে আপনার নোট লিখুন..."
+                className="w-full h-[65vh] bg-transparent text-slate-200 text-sm leading-relaxed outline-none resize-none placeholder:opacity-30"
+            ></textarea>
+            
+            <div className="mt-4 pt-4 border-t border-white/5 flex justify-between items-center">
+                <p className="text-[9px] text-slate-500 font-bold tracking-widest uppercase">Auto Saving...</p>
+                <button onClick={() => { setNote(''); alert('নোট ক্লিয়ার করা হয়েছে!'); }} className="text-[9px] text-red-500 font-bold uppercase">Clear All</button>
+            </div>
+        </div>
+
+        <button 
+            onClick={() => setView('home')}
+            className="w-full mt-6 bg-gradient-to-r from-orange-600 to-orange-500 py-4 rounded-2xl text-white font-bold text-xs uppercase shadow-xl"
+        >
+            Save & Exit
+        </button>
+    </div>
+)}
+{/* নোটপ্যাড ভিউ এখানে শেষ হয়েছে */}
+                    {view === 'notepad' && (
+                        <div>...নোটপ্যাডের কোড...</div>
+                    )}
+
+
+                    {isPassModalOpen && (
+    <div className="fixed inset-0 bg-black/90 z-[200] backdrop-blur-xl flex items-center justify-center p-6 animate-fade-in">
+        <div className="w-full max-w-xs glass p-8 rounded-[3rem] border border-white/10 shadow-2xl text-center relative">
+            
+            {/* লক আইকন */}
+            <div className="w-16 h-16 bg-blue-500/10 rounded-full flex items-center justify-center text-blue-500 text-2xl mx-auto mb-6 border border-blue-500/20 shadow-[0_0_20px_rgba(59,130,246,0.2)]">
+                <i className="fas fa-fingerprint"></i>
+            </div>
+
+            <h3 className="text-white font-black text-sm uppercase tracking-[0.2em] mb-2">Admin Access</h3>
+            <p className="text-[10px] text-slate-500 mb-6 uppercase tracking-widest italic">আপনার সিকিউরিটি পিন দিন</p>
+            
+            {/* পাসওয়ার্ড ইনপুট */}
+            <input 
+                type="password" 
+                value={passInput}
+                onChange={(e) => setPassInput(e.target.value)}
+                placeholder="••••"
+                className="w-full bg-white/5 rounded-2xl p-4 text-center text-2xl tracking-[0.5em] border border-white/10 mb-6 outline-none focus:border-blue-500/50 text-white placeholder:opacity-20"
+                autoFocus
+            />
+
+            <div className="flex gap-3">
+                <button 
+                    onClick={() => {
+                        if(passInput === "1322") { 
+                            setIsAdmin(true);
+                            setIsPassModalOpen(false);
+                            setPassInput("");
+                        } else {
+                            alert("ভুল পাসওয়ার্ড!");
+                            setPassInput("");
+                        }
+                    }}
+                    className="flex-1 bg-blue-600 py-4 rounded-2xl font-black text-[10px] uppercase text-white shadow-lg shadow-blue-900/40 active:scale-95 transition-all"
+                >
+                    Unlock
+                </button>
+                <button 
+                    onClick={() => { setIsPassModalOpen(false); setPassInput(""); }}
+                    className="px-6 bg-white/5 py-4 rounded-2xl font-black text-[10px] uppercase text-slate-500 border border-white/5 active:scale-95 transition-all"
+                >
+                    Cancel
+                </button>
+            </div>
+        </div>
+    </div>
+)}
+
+                    {/* ১. ঠিক এই জায়গায় নিচের পপ-আপ কোডটি বসান */}
+                    {isAddMenuOpen && (
+    <div className="fixed inset-0 bg-black/90 z-[120] backdrop-blur-xl flex items-center justify-center p-6 animate-fade-in">
+        <div className="w-full max-w-sm glass p-8 rounded-[3rem] border border-white/10 shadow-2xl relative">
+            
+            <button onClick={() => setIsAddMenuOpen(false)} className="absolute top-6 right-6 text-slate-500 hover:text-white">
+                <i className="fas fa-times text-xl"></i>
+            </button>
+
+            {!activeForm ? (
+                <div className="text-center">
+                    <h3 className="text-lg font-black text-white mb-8 uppercase tracking-widest">কি যোগ করতে চান?</h3>
+                    <div className="grid gap-4">
+                        <button onClick={() => setActiveForm('event')} className="bg-purple-600/20 text-purple-400 p-5 rounded-[2rem] border border-purple-500/30 font-bold flex items-center justify-between px-8 hover:bg-purple-600/30 transition-all">
+                            <span><i className="fas fa-calendar-star mr-3"></i> নতুন ইভেন্ট</span>
+                            <i className="fas fa-chevron-right text-xs"></i>
+                        </button>
+                        <button onClick={() => setActiveForm('wish')} className="bg-pink-600/20 text-pink-400 p-5 rounded-[2rem] border border-pink-500/30 font-bold flex items-center justify-between px-8 hover:bg-pink-600/30 transition-all">
+                            <span><i className="fas fa-gift mr-3"></i> নতুন উইশলিস্ট</span>
+                            <i className="fas fa-chevron-right text-xs"></i>
+                        </button>
+                    </div>
+                </div>
+            ) : activeForm === 'event' ? (
+                <form onSubmit={(e) => {
+                    e.preventDefault();
+                    const title = e.target.etitle.value;
+                    const date = e.target.edate.value;
+                    if(title && date) { setOccasions([...occasions, { title, date }]); setIsAddMenuOpen(false); }
+                }}>
+                    <h3 className="text-purple-500 font-bold mb-6 flex items-center gap-2 underline underline-offset-8">
+                        <i className="fas fa-calendar-day text-sm"></i> EVENT SETUP
+                    </h3>
+                    <input name="etitle" placeholder="ইভেন্টের নাম (যেমন: জন্মদিন)" className="w-full bg-white/5 rounded-2xl p-4 text-sm border border-white/10 mb-4 outline-none text-white" required />
+                    <input name="edate" type="date" className="w-full bg-white/5 rounded-2xl p-4 text-sm border border-white/10 mb-6 outline-none text-white" required />
+                    <button className="w-full bg-purple-600 py-4 rounded-2xl font-black text-xs uppercase text-white shadow-lg shadow-purple-900/40">Save Event</button>
+                </form>
+            ) : (
+                <form onSubmit={(e) => {
+                    e.preventDefault();
+                    const wish = e.target.wish.value;
+                    if(wish) { setPlans([...plans, wish]); setIsAddMenuOpen(false); }
+                }}>
+                    <h3 className="text-pink-500 font-bold mb-6 flex items-center gap-2 underline underline-offset-8">
+                        <i className="fas fa-heart text-sm"></i> ADD TO WISHLIST
+                    </h3>
+                    <input name="wish" placeholder="  " className="w-full bg-white/5 rounded-2xl p-4 text-sm border border-white/10 mb-6 outline-none text-white" required />
+                    <button className="w-full bg-pink-600 py-4 rounded-2xl font-black text-xs uppercase text-white shadow-lg shadow-pink-900/40">Add to List</button>
+                </form>
+            )}
+        </div>
+    </div>
+)}
+                </div> // এই ক্লোজিং ডিভ-টি আপনার মেইন রিটার্ন ব্লকের শেষ ডিভ
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+
+
+        
+    </script>
+
+    <script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js')
+        .then(reg => console.log('Service Worker Registered!'))
+        .catch(err => console.log('Registration Failed', err));
+    });
+  }
+</script>
+
+</body>
+</html>
